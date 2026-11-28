@@ -77,7 +77,7 @@
     <meta name="twitter:title" content="Donna" />
     <meta name="twitter:description" content="A personal wardrobe app — daily looks from your own closet, your watches and your style icons, with trips, packing and shopping built in." />
     <meta name="twitter:image" content="https://dyacobs-tech.github.io/wardrobe/assets/og-preview.jpg" />
-    <meta name="wardrobe-build" content="2026-11-28.87.35" />
+    <meta name="wardrobe-build" content="2026-11-28.87.36" />
     <script>
 /* .85.3: catalogue entries that are not men's outdoor shoes/clothes. */
 window.notMenswear853 = function (e) {
@@ -7119,6 +7119,8 @@ window.notMenswear853 = function (e) {
       .dm-ai841 span { display: block; font-weight: 600; margin-bottom: 4px; }
       .dm-ai841 input { width: 100%; border: 0; background: transparent; font: inherit; color: var(--dim); }
       .dm-ai841 > label { display: block; font-weight: 600; margin-bottom: 6px; }
+      .dm-scratch8736 { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; font-size: 15px; }
+      .dm-mix8736 { border: 0; background: none; padding: 6px 0; color: var(--dim); font: 500 13px var(--font-ui, inherit); text-decoration: underline; }
       .dm-ai-row8735 { display: flex; gap: 8px; align-items: center; }
       .dm-ai841 .dm-ai-row8735 input { flex: 1 1 auto; min-width: 0; min-height: 40px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface, #fff); color: var(--text); font-size: 16px; }
       .dm-ai-go8735 { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: var(--ink-btn, #1c1a17); color: var(--ink-btn-text, #fff); font: 600 14px var(--font-ui, inherit); }
@@ -9038,7 +9040,7 @@ window.notMenswear853 = function (e) {
           <p id="data-status"></p>
         </div>
         <p class="form-note about-name">DONNA</p>
-        <p class="form-note" id="build-stamp">App build 2026-11-28.87.35</p>
+        <p class="form-note" id="build-stamp">App build 2026-11-28.87.36</p>
         <p class="form-note" id="nav-diag" hidden></p>
       </section>
 
@@ -9354,6 +9356,8 @@ window.notMenswear853 = function (e) {
           <h3 id="build-sheet-title" class="type-title">Build a look</h3>
           <button type="button" class="info-pop-close" id="build-sheet-close" aria-label="Close build a look">&times;</button>
         </div>
+        <!-- .87.36 (David, 28 Nov 2026: "Should be able to build a look from scratch from my closet no?", on Looks > Build): pick every piece yourself -->
+        <button type="button" class="build-door" data-build-door="scratch"><span class="bd-main"><span class="bd-name">Pick every piece</span><span class="bd-sub">Top, bottoms, shoes and jacket, all from your closet</span></span><span class="bd-chev" aria-hidden="true">›</span></button>
         <button type="button" class="build-door" data-build-door="wardrobe"><span class="bd-main"><span class="bd-name">From my closet</span><span class="bd-sub">A piece from your Closet</span></span><span class="bd-chev" aria-hidden="true">›</span></button>
         <button type="button" class="build-door" data-build-door="shop"><span class="bd-main"><span class="bd-name">Shop items</span><span class="bd-sub">The catalogue, sale items and your wishlist</span></span><span class="bd-chev" aria-hidden="true">›</span></button>
         <button type="button" class="build-door" data-build-door="upload"><span class="bd-main"><span class="bd-name">Upload new piece</span><span class="bd-sub">A photo of a piece you love</span></span><span class="bd-chev" aria-hidden="true">›</span></button>
@@ -13079,7 +13083,7 @@ function sanitizeIncoming(v, key) {
 /* Build marker — bumped on every refresh of the standalone site;
    the service worker's cache names key off the same value there.
    Mirrored in the wardrobe-build meta tag in the head. */
-var WARDROBE_BUILD = "2026-11-28.87.35";
+var WARDROBE_BUILD = "2026-11-28.87.36";
 var THEME_KEY = "wardrobe-theme";
 function currentTheme() {
   try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; }
@@ -25208,7 +25212,8 @@ document.addEventListener("click", function (e) {
   if (door) {
     hideBuildSheet("build-sheet");
     var d = door.getAttribute("data-build-door");
-    if (d === "wardrobe") openBuildWardrobe();
+    if (d === "scratch") { if (typeof window.dressMeBlank8736 === "function") window.dressMeBlank8736(); }
+    else if (d === "wardrobe") openBuildWardrobe();
     else if (d === "shop") openBuildShop();
     else if (d === "upload") showBuildSheet("build-upload-sheet");
     return;
@@ -47876,6 +47881,8 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
   var R = document.documentElement;
   var SLOTS = [["top", "Top"], ["bottom", "Bottoms"], ["shoes", "Shoes"], ["layer", "Jacket"]];
   var dm = { top: null, bottom: null, shoes: null, layer: null }, started = false;
+  /* .87.36: started from Looks > Build > Pick every piece, every slot picks from his closet only */
+  var closetOnly8736 = false;
   function $(id) { return document.getElementById(id); }
   function E(s) { return typeof esc === "function" ? esc(s) : String(s == null ? "" : s); }
   function slotOf(cat) { try { var s = typeof closetSlot76 === "function" ? closetSlot76(cat) : null; return s === "outer" ? "layer" : s; } catch (e) { return null; } }
@@ -47885,6 +47892,7 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
   function kmoney(n) { n = Math.round(+n || 0); return n >= 1000 ? "$" + (Math.round(n / 100) / 10).toString().replace(/\.0$/, "") + "k" : "$" + n; }
 
   function fromLook(look) {
+    closetOnly8736 = false;
     dm = { top: null, bottom: null, shoes: null, layer: null };
     ((look && look.fwPieces) || []).forEach(function (p) {
       var it = (p && p.id && typeof closetItemById === "function") ? (closetItemById(p.id) || p) : p;
@@ -47924,6 +47932,7 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
       return { src: cardOrCut(fp), on: true };
     }
     var mine = SLOTS.map(function (s) { return dm[s[0]]; }).filter(Boolean);
+    if (closetOnly8736 && !mine.length) return { src: "", on: false, blank8736: true };   /* .87.36: nothing picked yet */
     if (mine.length && mine.every(function (p) { return p.own; }) && typeof onbodyForLook === "function") {
       var src = onbodyForLook({ fwPieces: mine.map(function (p) { return p.it; }) });
       if (src) return { src: cardOrCut(src), on: true };
@@ -47935,15 +47944,16 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
     var box = $("ins-dress841"); if (!box) return;
     ensureStart();
     var av = avatar();
-    box.innerHTML = '<div class="dm-wrap841"><div class="dm-av841' + (av.on ? "" : " dm-off841") + '">' + (av.src ? '<img src="' + E(av.src) + '" alt="You">' : "") +
-      (av.on ? "" : '<span class="dm-note841">Not on you yet</span>') + "</div>" +
+    box.innerHTML = (closetOnly8736 ? '<div class="dm-scratch8736"><b>From your closet</b><button type="button" class="dm-mix8736" data-dm-mix8736>Add Shop pieces too</button></div>' : "") +
+      '<div class="dm-wrap841"><div class="dm-av841' + (av.on ? "" : " dm-off841") + '">' + (av.src ? '<img src="' + E(av.src) + '" alt="You">' : "") +
+      (av.on ? "" : '<span class="dm-note841">' + (av.blank8736 ? "Pick your pieces" : "Not on you yet") + "</span>") + "</div>" +
       '<div class="dm-slots841">' + SLOTS.map(function (s) {
         var p = dm[s[0]], img = pieceImg(p);
         return '<div class="dm-slot841" data-dm-slot="' + s[0] + '"><b>' + s[1] + "</b>" +
-          '<div class="dm-cur841">' + (img ? '<img src="' + E(img) + '" alt="">' : '<span class="dm-empty841">' + (s[0] === "layer" ? "None" : "Choose") + "</span>") +
+          '<div class="dm-cur841">' + (img ? '<img src="' + E(img) + '" alt="">' : '<span class="dm-empty841">' + (s[0] === "layer" ? "None" : (closetOnly8736 ? "" : "Choose")) + "</span>") +
           "<span>" + E(pieceName(p) || (s[0] === "layer" ? "No jacket" : "Pick one")) + (p && !p.own && p.e.price ? ' <em>' + kmoney(p.e.price) + "</em>" : "") + "</span></div>" +
-          '<div class="dm-src841"><button type="button" data-dm-pick="' + s[0] + '" data-dm-from="mine" aria-pressed="' + !!(p && p.own) + '">Mine</button>' +
-          '<button type="button" data-dm-pick="' + s[0] + '" data-dm-from="new" aria-pressed="' + !!(p && !p.own) + '">New</button>' +
+          '<div class="dm-src841"><button type="button" data-dm-pick="' + s[0] + '" data-dm-from="mine" aria-pressed="' + !!(p && p.own) + '">' + (closetOnly8736 ? (p ? "Change" : "Choose") : "Mine") + "</button>" +
+          (closetOnly8736 ? "" : '<button type="button" data-dm-pick="' + s[0] + '" data-dm-from="new" aria-pressed="' + !!(p && !p.own) + '">New</button>') +
           (s[0] === "layer" && p ? '<button type="button" data-dm-clear="layer" aria-label="No jacket">×</button>' : "") + "</div></div>";
       }).join("") + "</div></div>" +
       '<button type="button" class="btn-ink dm-go841" data-dm-go>' + "See it on me"   /* .87.19 (David, 26 Nov 2026, asked which of the three names is right: "See it on me ."): one name for this action everywhere */ + "</button>" +
@@ -48089,6 +48099,7 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
     var t = e.target, b;
     if ((b = t.closest && t.closest("[data-dm-pick]"))) { openPicker(b.getAttribute("data-dm-pick"), b.getAttribute("data-dm-from")); return; }
     if ((b = t.closest && t.closest("[data-dm-clear]"))) { dm[b.getAttribute("data-dm-clear")] = null; paint(); return; }
+    if (t.closest && t.closest("[data-dm-mix8736]")) { closetOnly8736 = false; paint(); return; }
     if ((b = t.closest && t.closest("[data-dm-choose]"))) { var c = pick && pick.list[+b.getAttribute("data-dm-choose")]; if (c) { dm[pick.slot] = c; closePicker(); paint(); } return; }
     if (t.closest && t.closest("[data-dm-close]")) { closePicker(); return; }
     if (t.id === "dm-sheet841") { closePicker(); return; }
@@ -48146,6 +48157,15 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
      homepage. MUST BE FIXED!!!!!!"): Dress me opened from a card in The Edit adds a Back step; Back returns to the
      page of outfits he came from, at the same place. */
   var dressFrom879 = null;
+  window.dressMeBlank8736 = function () {
+    var fromTab8736 = typeof currentTab !== "undefined" ? currentTab : "", y8736 = window.scrollY || 0;
+    window.dressMe841(null);
+    /* Back returns to the page he built from (Looks) */
+    if (fromTab8736 && fromTab8736 !== "inspo" && typeof viewPushLayer === "function") { dressFrom879 = { tab8736: fromTab8736, y: y8736 }; viewPushLayer("dress879"); }
+    dm = { top: null, bottom: null, shoes: null, layer: null }; fromPic879 = null; started = true; closetOnly8736 = true;
+    ai8735 = { q: "", busy: false, msg: "", err: false };
+    paint();
+  };
   window.dressMe841 = function (look) {
     if (look) fromLook(look);
     if (typeof closeLookLayer === "function") { try { closeLookLayer(); } catch (e) {} }
@@ -48159,6 +48179,12 @@ var INSPO_CONCEPTS = /*INSPO_CONCEPTS_BEGIN*/[{"id":"cx-001","title":"Black Polo
   window.dressBack879 = function () {
     var from = dressFrom879; dressFrom879 = null;
     if (typeof viewPopLayer === "function") viewPopLayer("dress879");
+    if (from && from.tab8736) {
+      closetOnly8736 = false;
+      if (typeof switchTab === "function") switchTab(from.tab8736);
+      setTimeout(function () { try { window.scrollTo(0, from.y); } catch (e) {} }, 60);
+      return;
+    }
     setView(from && from.insv ? from.insv : "icons");
     if (from) setTimeout(function () { try { window.scrollTo(0, from.y); } catch (e) {} }, 60);
   };
