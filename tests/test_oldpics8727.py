@@ -15,6 +15,7 @@ Any picture that still fails on an old path is swapped for its high-res redraw.
 """
 import json
 import sys
+import time
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
@@ -63,9 +64,14 @@ def run(browser):
         if not (req.url.startswith(URL) and req.method == "GET"):
             return r.abort()
         if req.url.split("?")[0].endswith("assets/onbody-hires/manifest.json"):
-            # the high-res list arrives late, as on a slow connection
-            ctx_page.wait_for_timeout(1200)
-        return r.continue_()
+            # the high-res list arrives late, as on a slow connection. A plain sleep, not a wait on the page: a page
+            # wait inside this handler could leave the reopened page stuck loading (CI and here, 28 Nov 2026, about
+            # one run in six)
+            time.sleep(1.2)
+        try:
+            return r.continue_()
+        except Exception:
+            return None
 
     ctx.route("**/*", route)
     ctx.add_init_script("localStorage.setItem('wardrobe.items'," + json.dumps(json.dumps(photographed_closet())) + ");" +
@@ -94,9 +100,10 @@ def run(browser):
 
     # second open: the list on the phone is used at once, so Home's picture is there before the network list returns
     page.reload(wait_until="domcontentloaded")
-    page.wait_for_function(shown, timeout=30000)
-    second = page.evaluate(hero)
-    assert second["ok"], second
+    # one check for "shown" and the picture's state, so a slow CI runner cannot read them a moment apart (CI, 28 Nov
+    # 2026: shown, then read as not yet loaded; 16 local reopens showed one picture, never swapped or hidden)
+    second = page.wait_for_function("() => { const s = (%s)(); const h = (%s)(); return s && h.ok ? h : null; }" % (shown, hero), timeout=30000).json_value()
+    assert second and second["ok"], second
 
     # Next a few times, then the full-screen outfit view
     for _ in range(4):
