@@ -185,6 +185,7 @@ def main():
         # .86.75: the page is hidden from him; its stored thread still syncs. .86.79: Shop never opens it ("Shop opening
         # to this page even though we removed ask Donna fix this!!!!!"), so the test reveals the hidden form itself.
         pg.evaluate("() => { const v = document.getElementById('edit-v-ask'); v.hidden = false; ['saved','searches','build','curate'].forEach(n => { const e = document.getElementById('edit-v-' + n); if (e) e.hidden = true; }); document.getElementById('panel-find').setAttribute('data-edit-mode', 'ask'); if (typeof renderAsk === 'function') renderAsk(false); }"); pg.wait_for_timeout(300)
+        pg.evaluate("() => window.askMode8735('shop')")   # .87.35: Ask opens on "From my closet"; this checks Shop picks
         pg.fill("#ask-q", "trousers for the olive polo"); pg.click("#ask-send")
         pg.wait_for_selector("#ask-thread .ask-card", timeout=10000)
         c0 = pg.locator("#ask-thread .ask-card").first

@@ -40,6 +40,8 @@ with sync_playwright() as pw:
     page.evaluate("() => { SY.key = 'a'.repeat(48); }")
     page.locator("#edit-tab-askdonna").click()
     page.wait_for_timeout(500)
+    # .87.35: Ask opens on "From my closet"; this page check is of Shop answers, so switch to Shop first
+    page.locator("[data-ask-mode8735='shop']").click()
     page.fill("#ask-q", "What should I wear to dinner tonight?")
     page.locator("#ask-send").click()
     page.wait_for_selector("#ask-thread .ask-card", timeout=10000)
