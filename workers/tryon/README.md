@@ -9,6 +9,11 @@ script, fetched read-only through the Cloudflare API.
   OpenAI key (starts `sk-`) is saved as a secret; otherwise Workers AI as before. `GET /ask/ping` reports
   whether the key works and which model answered (no key values, 30 a day). Backup of the previous script
   (etag `939ddd1c…9089`) was taken before deploying; it is the previous version of this file in git.
+- Deployed 2026-11-28 18:52 UTC (David, asked how Ask could suggest from his wardrobe: "Change the worker"): `/ask`
+  with `"mode": "closet"` builds one outfit from his closet only (`askCloset`, `SCHEMA_CLOSET`); nothing from The
+  Edit is offered. Without `mode` Ask is unchanged. Deployed with `PUT .../workers/scripts/wardrobe-tryon/content`,
+  which replaces the code only and keeps every binding and secret (checked after deploy). New etag `974441e6…84be`.
+  Backup of the previous script (etag `2f945cb2…27f9`) was taken first; it is the previous version of this file in git.
 - The Ask catalog in `TRYON_KV` (`catalog:v1`) was refreshed to the 1,987-product Edit catalog (was 250).
 - Compatibility date: 2025-06-01, module worker, `fetch` handler only
 

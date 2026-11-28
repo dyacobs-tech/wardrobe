@@ -614,6 +614,100 @@ function scrubCodes(text, cCode, sCode, bySku, closetById) {
     return m.trim().startsWith("(") ? "" : name + (m.endsWith(" ") ? " " : "");
   }).replace(/\s+([,.])/g, "$1").replace(/\s{2,}/g, " ").trim();
 }
+// .87.35 (David, 28 Nov 2026: "Can I setup ask Donna to be able to make suggestions within my wardrobe?", then
+// "Change the worker"): with body.mode "closet", Ask builds one outfit from his own pieces only. Nothing from
+// The Edit is offered and nothing is bought. The shop mode above is unchanged.
+var SCHEMA_CLOSET = {
+  type: "object",
+  properties: {
+    answer: { type: "string" },
+    outfit: { type: "object", properties: { owned: { type: "array", items: { type: "string" } } }, required: ["owned"] }
+  },
+  required: ["answer", "outfit"]
+};
+var MAX_CLOSET_CLOSET_MODE = 300;
+function closetSlot8735(it) {
+  const s = ((it.cat || "") + " " + (it.name || "")).toLowerCase();
+  if (/swim|trunk|bathing/.test(s)) return "bottom";
+  if (/\btie\b|\bties\b|watch|belt|bag|sunglass|\bhat\b|\bcap\b|sock|scarf|pocket square|cufflink|bracelet/.test(s)) return "acc";
+  if (/shoe|sneaker|loafer|boot|espadrille|slipper|slip-on|sandal|derby|oxford shoe|moccasin|driver/.test(s)) return "shoes";
+  if (/short(s)?\b/.test(s) && !/sleeve/.test(s)) return "bottom";
+  if (/jean|denim pant|trouser|pant|chino|twill|5-pocket|bottoms/.test(s)) return "bottom";
+  if (/blazer|sport ?coat|suit jacket|jacket|coat|outerwear|bomber|gilet|overshirt|shacket|vest/.test(s)) return "layer";
+  return "top";
+}
+async function askCloset(env, query, closet, history, json2) {
+  const t0 = Date.now();
+  const shown = closet.slice(0, MAX_CLOSET_CLOSET_MODE);
+  const cCode = /* @__PURE__ */ new Map();
+  const lines = shown.map((it, i) => {
+    const code = "c" + (i + 1);
+    cCode.set(code, it.id);
+    return `${code} | ${clip(it.name, 80)} | ${clip(it.cat, 30)} | ${clip(it.color, 24)}`;
+  });
+  const byId = new Map(shown.map((c) => [c.id, c]));
+  const system = `You are David's personal menswear stylist inside his wardrobe app. You talk TO him ("you"). He dresses refined smart-casual. Build ONE complete outfit for what he asks using ONLY pieces from his CLOSET, referred to by their codes (c1, c2, ...) in the JSON. Never suggest buying anything and never invent a piece.
+His rules: a top is worn untucked, or tucked in WITH a belt; never tuck a shirt into swim trunks or drawstring or elastic-waist trousers; a belt matches the shoes; sunglasses by day only; swim trunks only for the pool or beach.
+Return JSON: {"answer": 2-3 sentences (30-70 words) naming the pieces by their names (never write a code like c12) and saying why they work for the occasion; "outfit": {"owned": 3-5 closet codes = one top, one bottom (trousers, jeans, shorts or swim trunks), one pair of shoes, and a jacket or blazer only if it suits}}.
+If nothing he owns fits the ask, say so plainly in the answer and give the closest outfit he has.`;
+  const user = `QUESTION: ${clip(query, 600)}
+
+CLOSET (code | name | category | colour):
+${lines.join("\n")}`;
+  const messages = [{ role: "system", content: system }];
+  for (const h of history.slice(-4)) {
+    if ((h.role === "user" || h.role === "assistant") && typeof h.content === "string") messages.push({ role: h.role, content: clip(h.content, 500) });
+  }
+  messages.push({ role: "user", content: user });
+  const errors = [];
+  let out = null, modelUsed = "";
+  if (openaiKey(env)) {
+    for (const model of openaiModels(env)) {
+      try {
+        out = parseModelJson(await openaiChat(env, model, messages, SCHEMA_CLOSET, 1500));
+        modelUsed = "openai:" + model;
+        OPENAI_OK_MODEL = model;
+        break;
+      } catch (e) {
+        errors.push("openai:" + model + ": " + clip(e.message, 120));
+        if (e.status && e.status !== 404 && e.status !== 400) break;
+      }
+    }
+  }
+  if (!out && env.AI) {
+    for (const model of [env.ASK_MODEL || DEFAULT_MODEL, env.ASK_FALLBACK_MODEL || DEFAULT_FALLBACK_MODEL]) {
+      try {
+        out = parseModelJson(await env.AI.run(model, { messages, response_format: { type: "json_schema", json_schema: SCHEMA_CLOSET }, max_tokens: 800, temperature: 0.35 }));
+        modelUsed = model;
+        break;
+      } catch (e) {
+        errors.push(model + ": " + clip(e.message, 160));
+      }
+    }
+  }
+  if (errors.length) console.log("ask closet model errors", errors.join(" | "));
+  const taken = /* @__PURE__ */ new Set();
+  const ownedIds = [];
+  for (const c of Array.isArray(out?.outfit?.owned) ? out.outfit.owned : []) {
+    const id = unCode(cCode, c) ?? (byId.has(String(c)) ? String(c) : null);
+    const it = id && byId.get(id);
+    if (!it) continue;
+    const sl = closetSlot8735(it);
+    if (sl !== "acc" && taken.has(sl)) continue;
+    taken.add(sl);
+    ownedIds.push(id);
+  }
+  if (!out || !ownedIds.length) {
+    return json2({ error: "no_outfit", message: "DONNA couldn't build an outfit from your closet for that. Try naming a colour or an occasion.", meta: { mode: "closet", model: modelUsed || null } }, 502);
+  }
+  const answer = clip(String(out.answer || "").replace(/\(?\bc\d{1,3}\b\)?,?\s*/gi, (m) => {
+    const id = cCode.get(m.replace(/[^c\d]/gi, "").toLowerCase());
+    const n = id && byId.get(id)?.name;
+    return n ? n + (m.endsWith(" ") ? " " : "") : "";
+  }), 700);
+  if (env.TRYON_KV) console.log("ask closet ok", modelUsed, Date.now() - t0, "ms");
+  return json2({ answer, picks: [], outfit: { ownedIds, skuIds: [] }, meta: { mode: "closet", model: modelUsed || null, fallback: false, ms: Date.now() - t0, closet: shown.length } });
+}
 async function handleAsk(req, env, acct, json2) {
   if (!env.AI && !openaiKey(env)) return json2({ error: "not_configured", message: "Ask isn't switched on (no AI binding)." }, 503);
   const raw = await req.text();
@@ -630,8 +724,9 @@ async function handleAsk(req, env, acct, json2) {
   const ids = (v) => new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === "string").slice(0, 500));
   const prefs = { liked: ids(body.liked), disliked: ids(body.disliked) };
   const history = (Array.isArray(body.history) ? body.history : []).filter((h) => h && typeof h.content === "string");
-  const catalog = await loadCatalog(env);
-  if (!catalog.length) return json2({ error: "not_configured", message: "The Edit catalog isn't loaded yet." }, 503);
+  const closetMode = body.mode === "closet";
+  const catalog = closetMode ? [] : await loadCatalog(env);
+  if (!catalog.length && !closetMode) return json2({ error: "not_configured", message: "The Edit catalog isn't loaded yet." }, 503);
   const cap = Math.max(1, Number(env.ASK_CAP_PER_DAY) || ASK_CAP_DEFAULT);
   const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const ck = "askcap/" + acct + "/" + day;
@@ -640,6 +735,7 @@ async function handleAsk(req, env, acct, json2) {
     return json2({ error: "daily_cap", message: "You've hit today's Ask limit. It resets at midnight UTC.", cap, used }, 429);
   }
   await env.TRYON_KV.put(ck, String(used + 1), { expirationTtl: 3 * DAY });
+  if (closetMode) return await askCloset(env, query, closet, history, json2);
   let pq = parseQuery(query, closet);
   const lastUser = [...history].reverse().find((h) => h.role === "user")?.content;
   if (lastUser && !pq.cats.length && !pq.gap) {
