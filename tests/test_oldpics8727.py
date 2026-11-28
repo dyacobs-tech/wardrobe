@@ -132,6 +132,9 @@ def run(browser):
     assert not bad, ("the app asked for the old picture of a redrawn outfit", bad[:6])
     gone = [u.split("/assets/")[1] for u in missing if stem not in u]
     assert not gone, ("pictures failed to load", gone[:6])
+    # WebKit reports a request cut off by the reload as "... due to access control checks", even when the app catches
+    # it (assets/onbody-cut/lq.json has a catch; CI, 28 Nov 2026). Any other page error still fails the test.
+    errors = [e for e in errors if "due to access control checks" not in e]
     assert not errors, errors
     ctx.close()
     return first["src"][-34:], second["src"][-34:], ov[-34:]
