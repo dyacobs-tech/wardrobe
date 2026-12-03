@@ -77,7 +77,7 @@
     <meta name="twitter:title" content="Donna" />
     <meta name="twitter:description" content="A personal wardrobe app — daily looks from your own closet, your watches and your style icons, with trips, packing and shopping built in." />
     <meta name="twitter:image" content="https://dyacobs-tech.github.io/wardrobe/assets/og-preview.jpg" />
-    <meta name="wardrobe-build" content="2026-12-02.87.37" />
+    <meta name="wardrobe-build" content="2026-12-02.87.38" />
     <script>
 /* .85.3: catalogue entries that are not men's outdoor shoes/clothes. */
 window.notMenswear853 = function (e) {
@@ -7601,6 +7601,62 @@ window.notMenswear853 = function (e) {
         text-transform: none !important;
         letter-spacing: normal !important;
       }
+
+      /* .87.38 — Home palette: labelled swatches, not mute dots.
+         Colour names stay; no caption, no i-icon. Overrides the old
+         circle-only .today-dots span rules. */
+      #panel-today .today-dots,
+      .today-dots {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 6px 14px;
+      }
+      #panel-today .today-dots .today-swatch,
+      .today-dots .today-swatch {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        width: auto !important;
+        height: auto !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: none !important;
+        font-family: var(--font-ui, Inter, sans-serif);
+        font-size: 11px;
+        font-weight: 400;
+        letter-spacing: normal;
+        text-transform: none;
+        line-height: 1.2;
+        color: var(--ow-sub, #7A6C5B);
+        white-space: nowrap;
+      }
+      #panel-today .today-dots .today-swatch-chip,
+      .today-dots .today-swatch-chip {
+        display: block;
+        width: 8px !important;
+        height: 8px !important;
+        flex: 0 0 8px;
+        border-radius: 50% !important;
+        border: 1px solid rgba(31, 26, 21, 0.22) !important;
+        box-sizing: border-box;
+      }
+      #panel-today .today-dots .today-swatch-name,
+      .today-dots .today-swatch-name {
+        width: auto !important;
+        height: auto !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        background: none !important;
+        color: inherit;
+      }
+      #panel-today .today-hero:not(.hero-solo) .today-dots .today-swatch {
+        color: #d9c9a3;
+      }
+      #panel-today .today-hero:not(.hero-solo) .today-dots .today-swatch-chip {
+        border-color: rgba(247, 241, 229, 0.55) !important;
+      }
     </style>
   </head>
   <body data-page="today">
@@ -7753,7 +7809,7 @@ window.notMenswear853 = function (e) {
             <p class="today-kicker">Outfit of the day</p>
             <h2 id="today-name"></h2>
             <p class="today-loc" id="today-loc"><strong id="today-loc-name"></strong><span id="today-loc-weather"></span></p>
-            <div class="today-dots" id="today-dots" aria-hidden="true"></div>
+            <div class="today-dots" id="today-dots"></div>
             <p class="today-suggest" id="today-suggest" hidden></p>
             <!-- Build .39 (amendment): the four hero actions are TEXT
                  pills — Like · Dislike · Style · Shop — same ids,
@@ -9072,7 +9128,7 @@ window.notMenswear853 = function (e) {
           <p id="data-status"></p>
         </div>
         <p class="form-note about-name">DONNA</p>
-        <p class="form-note" id="build-stamp">App build 2026-12-02.87.37</p>
+        <p class="form-note" id="build-stamp">App build 2026-12-02.87.38</p>
         <p class="form-note" id="nav-diag" hidden></p>
       </section>
 
@@ -13115,7 +13171,7 @@ function sanitizeIncoming(v, key) {
 /* Build marker — bumped on every refresh of the standalone site;
    the service worker's cache names key off the same value there.
    Mirrored in the wardrobe-build meta tag in the head. */
-var WARDROBE_BUILD = "2026-12-02.87.37";
+var WARDROBE_BUILD = "2026-12-02.87.38";
 var THEME_KEY = "wardrobe-theme";
 function currentTheme() {
   try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; }
@@ -32350,9 +32406,24 @@ function renderToday() {
     if (todayLook.suggestedBottom) { sug.textContent = "Pair with: " + todayLook.suggestedBottom.name + " — suggested"; sug.hidden = false; }
     else { sug.hidden = true; sug.textContent = ""; }
   }
-  document.getElementById("today-dots").innerHTML = todayLook.swatches.map(function (sp) {
-    return '<span style="background:' + sp.hex + '"></span>';
+  var dotsEl = document.getElementById("today-dots");
+  var swatches = (todayLook && todayLook.swatches) || [];
+  dotsEl.innerHTML = swatches.map(function (sp) {
+    var hex = String((sp && sp.hex) || "").trim();
+    if (!/^#[0-9A-Fa-f]{3,8}$/.test(hex)) hex = "transparent";
+    var name = esc((sp && sp.name) || "");
+    return '<span class="today-swatch"><span class="today-swatch-chip" style="background:' + hex + '"></span>' +
+      (name ? '<span class="today-swatch-name">' + name + '</span>' : '') + '</span>';
   }).join("");
+  if (swatches.length) {
+    dotsEl.removeAttribute("aria-hidden");
+    dotsEl.setAttribute("role", "list");
+    dotsEl.setAttribute("aria-label", "Colours in this look");
+  } else {
+    dotsEl.setAttribute("aria-hidden", "true");
+    dotsEl.removeAttribute("role");
+    dotsEl.removeAttribute("aria-label");
+  }
   /* The watch row on the cover — the selected watch's own
      photograph and name, for EVERY hero type (closet-built,
      From wardrobe and pool) and every Build-from mode. Swim /
