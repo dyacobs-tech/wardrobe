@@ -1,4 +1,4 @@
-"""Mirror photos of David are never shown, and five of them are gone (.87.39).
+"""Mirror photos of David are never shown, and none are left in the current files (.87.39).
 
 David (10 Dec 2026), asked about the mirror photos of him still on screen in
 Calendar → today → "Liked & queued" and in two Liked looks: "Just remove them",
@@ -29,6 +29,9 @@ MIRROR = r"(?:^|/)assets/(?:wardrobe-look-[a-z0-9-]+|lazy/[0-9a-f]+)\.jpe?g"
 
 for f in GONE:
     assert not (ROOT / f).exists(), "still in the repository: " + f
+# David (10 Dec 2026), asked about the other 149 mirror photos in the current files: "Sure"
+left = sorted(str(p.relative_to(ROOT)) for p in list((ROOT / "assets").glob("wardrobe-look-*.jp*g")) + list((ROOT / "assets" / "lazy").glob("*.jp*g")))
+assert not left, "mirror photos still in the current files: %s" % left[:5]
 
 
 def run(browser):
