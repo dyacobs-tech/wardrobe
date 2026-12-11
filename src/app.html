@@ -77,7 +77,7 @@
     <meta name="twitter:title" content="Donna" />
     <meta name="twitter:description" content="A personal wardrobe app — daily looks from your own closet, your watches and your style icons, with trips, packing and shopping built in." />
     <meta name="twitter:image" content="https://dyacobs-tech.github.io/wardrobe/assets/og-preview.jpg" />
-    <meta name="wardrobe-build" content="2026-12-10.87.39" />
+    <meta name="wardrobe-build" content="2026-12-11.87.40" />
     <script>
 /* .85.3: catalogue entries that are not men's outdoor shoes/clothes. */
 window.notMenswear853 = function (e) {
@@ -9128,7 +9128,7 @@ window.notMenswear853 = function (e) {
           <p id="data-status"></p>
         </div>
         <p class="form-note about-name">DONNA</p>
-        <p class="form-note" id="build-stamp">App build 2026-12-10.87.39</p>
+        <p class="form-note" id="build-stamp">App build 2026-12-11.87.40</p>
         <p class="form-note" id="nav-diag" hidden></p>
       </section>
 
@@ -13171,7 +13171,7 @@ function sanitizeIncoming(v, key) {
 /* Build marker — bumped on every refresh of the standalone site;
    the service worker's cache names key off the same value there.
    Mirrored in the wardrobe-build meta tag in the head. */
-var WARDROBE_BUILD = "2026-12-10.87.39";
+var WARDROBE_BUILD = "2026-12-11.87.40";
 var THEME_KEY = "wardrobe-theme";
 function currentTheme() {
   try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; }
@@ -44546,7 +44546,9 @@ function tryonHash(s) {
 var tryonCache = {};
 try { tryonCache = JSON.parse(localStorage.getItem("wardrobe.tryoncache") || "{}") || {}; } catch (e) { tryonCache = {}; }
 function tryonCacheKey(items) {
-  return tryonHash(items.map(function (it) { return it.slot + "=" + tryonHash(String(it.image)); }).join("&"));
+  /* .87.40: "v2" so an outfit he tried before the one-pass try-on is drawn again the new way; his earlier
+     pictures stay in Your renders */
+  return tryonHash("v2&" + items.map(function (it) { return it.slot + "=" + tryonHash(String(it.image)); }).join("&"));
 }
 function tryonCachePut(k, url) {
   tryonCache[k] = { u: url, t: Date.now() };
@@ -44743,7 +44745,8 @@ function tryonJob(itemsPromise, onState, isLive, meta) {
   var fails870 = 0, last870 = null;
   function took870() { var s = Math.round((Date.now() - started) / 1000); return s < 10 ? "" : " · " + Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2); }
   function stepText(j) {
-    if (!j || j.steps <= 1) return "Putting it on you… about 20 seconds." + took870();
+    /* .87.40: the whole outfit is drawn in one pass, about 40 seconds */
+    if (!j || j.steps <= 1) return "Putting it on you… about 40 seconds." + took870();
     return "Dressing you — piece " + Math.max(1, j.step) + " of " + j.steps + "…" + took870();
   }
   Promise.resolve(itemsPromise).then(function (items) {
