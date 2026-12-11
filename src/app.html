@@ -77,7 +77,7 @@
     <meta name="twitter:title" content="Donna" />
     <meta name="twitter:description" content="A personal wardrobe app — daily looks from your own closet, your watches and your style icons, with trips, packing and shopping built in." />
     <meta name="twitter:image" content="https://dyacobs-tech.github.io/wardrobe/assets/og-preview.jpg" />
-    <meta name="wardrobe-build" content="2026-12-02.87.38" />
+    <meta name="wardrobe-build" content="2026-12-10.87.39" />
     <script>
 /* .85.3: catalogue entries that are not men's outdoor shoes/clothes. */
 window.notMenswear853 = function (e) {
@@ -9128,7 +9128,7 @@ window.notMenswear853 = function (e) {
           <p id="data-status"></p>
         </div>
         <p class="form-note about-name">DONNA</p>
-        <p class="form-note" id="build-stamp">App build 2026-12-02.87.38</p>
+        <p class="form-note" id="build-stamp">App build 2026-12-10.87.39</p>
         <p class="form-note" id="nav-diag" hidden></p>
       </section>
 
@@ -13171,7 +13171,7 @@ function sanitizeIncoming(v, key) {
 /* Build marker — bumped on every refresh of the standalone site;
    the service worker's cache names key off the same value there.
    Mirrored in the wardrobe-build meta tag in the head. */
-var WARDROBE_BUILD = "2026-12-02.87.38";
+var WARDROBE_BUILD = "2026-12-10.87.39";
 var THEME_KEY = "wardrobe-theme";
 function currentTheme() {
   try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; }
@@ -20467,6 +20467,13 @@ function selfieIdOf(img) {
 function isCameraSelfieImg(img) {
   if (!img || typeof img !== "string") return false;
   if (/^composer:/.test(img)) return false;
+  /* .87.39 — David (10 Dec 2026), asked whether to take the mirror
+     photos of him off screen: "Just remove them" / "Don't delete
+     permanent". The From wardrobe renders (assets/wardrobe-look-*.jpg)
+     and the swap renders (assets/lazy/*.jpg) are mirror photos too:
+     never shown, the studio picture or a piece photo stands in. */
+  if (/(?:^|\/)assets\/wardrobe-look-[a-z0-9-]+\.jpe?g(?:$|\?)/i.test(img)) return true;
+  if (/(?:^|\/)assets\/lazy\/[0-9a-f]+\.jpe?g(?:$|\?)/i.test(img)) return true;
   var id = selfieIdOf(img);
   if (id && CAMERA_SELFIE_SET[id]) return true;
   return /assets\/photos\/9a543e585d8b\./.test(img);
@@ -21347,7 +21354,7 @@ function lookPicturedImg(look) {
      as a worn selfie. */
   if (look.composer && look.composerKey) return "composer:" + look.composerKey;
   if (look.swapPhoto && (look.swapPieces || look.swapComboId)) return look.swapPhoto;
-  if (look.fwRender) return (typeof fwRenderSrc === "function" ? fwRenderSrc(look) : null) || look.fwRender;
+  if (look.fwRender) return (typeof fwRenderRaw === "function" ? fwRenderRaw(look) : null) || look.fwRender;
   return look.img || "";
 }
 function fwPairForRender(img) {
@@ -21493,7 +21500,7 @@ function evictDislikedFromSaved() {
   var hidden = [];
   savedLooks.concat(typeof queueLooks !== "undefined" && queueLooks ? queueLooks : []).forEach(function (l) {
     if (!l) return;
-    var imgs = [lookPicturedImg(l), l.img, l.swapPhoto, l.fwRender ? ((typeof fwRenderSrc === "function" ? fwRenderSrc(l) : null) || l.fwRender) : null];
+    var imgs = [lookPicturedImg(l), l.img, l.swapPhoto, l.fwRender ? ((typeof fwRenderRaw === "function" ? fwRenderRaw(l) : null) || l.fwRender) : null];
     for (var i = 0; i < imgs.length; i++) {
       if (imgs[i] && isDislikedImg(imgs[i])) { hidden.push(displayTitleForLook(l) || l.title || "Look"); return; }
     }
@@ -21503,7 +21510,7 @@ function evictDislikedFromSaved() {
 }
 function isDislikedLookAny(l) {
   if (!l) return false;
-  var imgs = [lookPicturedImg(l), l.img, l.swapPhoto, l.fwRender ? ((typeof fwRenderSrc === "function" ? fwRenderSrc(l) : null) || l.fwRender) : null];
+  var imgs = [lookPicturedImg(l), l.img, l.swapPhoto, l.fwRender ? ((typeof fwRenderRaw === "function" ? fwRenderRaw(l) : null) || l.fwRender) : null];
   for (var i = 0; i < imgs.length; i++) { if (imgs[i] && isDislikedImg(imgs[i])) return true; }
   return false;
 }
@@ -22703,7 +22710,8 @@ function emulateRenderHTML(ic, lk, fl) {
   var done = !!(saved && lazyRenders[saved.swapComboId]);
   var html = '<div class="emulate-render">';
   if (done) {
-    html += '<img src="' + esc(lazyRenders[saved.swapComboId]) + '" alt="You, in this look" />' +
+    var shownPic = displayLookImg(saved, lazyRenders[saved.swapComboId]);
+    html += (shownPic ? '<img src="' + esc(shownPic) + '" alt="You, in this look" />' : "") +
       '<p class="emulate-note">Rendered — find it in ' + savedHomeName(saved) + ', next to the original photograph.</p>';
   } else if (saved && saved.swapState) {
     html += '<p class="emulate-note">' + esc(swapCardLine(saved)) + " — the render lives in " + savedHomeName(saved) + ".</p>";
@@ -23806,7 +23814,7 @@ function savedHomePath(look) {
 }
 function swapDisplayPhoto(look) {
   if (!look) return "";
-  if (look.swapPhoto) return look.swapPhoto;
+  if (look.swapPhoto) return displayLookImg(look, look.swapPhoto);
   if (look.fwRender && typeof fwRenderSrc === "function") return fwRenderSrc(look);
   return lookImg(look);
 }
@@ -30690,9 +30698,20 @@ function fwWatchPickFor(look) {
    watch variant wherever one exists, the plain render otherwise.
    Resolved at display time, so looks saved before the variants
    existed show them too. */
-function fwRenderSrc(look) {
+function fwRenderRaw(look) {
   if (!look || !look.fwRender) return null;
   return fwWatchPickFor(look) ? "assets/wardrobe-look-" + fwSlugOf(look) + "-watch.jpg" : look.fwRender;
+}
+/* .87.39 — the render is a mirror photo of David, which is never
+   shown: the look's studio picture (or a piece photo) stands in.
+   fwRenderRaw keeps the file name for identity checks only. */
+var _fwStudioBusy = false;
+function fwRenderSrc(look) {
+  var raw = fwRenderRaw(look);
+  if (!raw || !isCameraSelfieImg(raw)) return raw;
+  if (_fwStudioBusy) return "";
+  _fwStudioBusy = true;
+  try { return studioImgForLook(look) || ""; } finally { _fwStudioBusy = false; }
 }
 function recommendWatch(look) {
   var warmth = paletteWarmth(look);
@@ -41055,7 +41074,7 @@ function wardrobeSixLooks() {
   function dealt(l) {
     return (l.fwRender && dealtImgHistory.indexOf(l.fwRender) !== -1) ||
       (l.img && dealtImgHistory.indexOf(l.img) !== -1) ||
-      dealtImgHistory.indexOf(fwRenderSrc(l)) !== -1;
+      dealtImgHistory.indexOf(fwRenderRaw(l)) !== -1;
   }
   var six = pool.filter(function (l) { return !dealt(l); }).slice(0, 6);
   if (six.length < 6) {
