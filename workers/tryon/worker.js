@@ -1402,6 +1402,103 @@ async function fashnStatus(env, id) {
   }
   return await r.json();
 }
+// .87.40 (David, 11 Dec 2026, on Alta's avatar and dress-me: "JUST MAKE DONNA BETTER LIKE ALTA", "especially
+// wiht NEW for sale items"; asked whether to change this worker: "YESSSSS"). The whole outfit is drawn in ONE
+// pass with FASHN Agent Images (his avatar + every piece together) instead of one try-on pass per piece. In a
+// side-by-side test the one-pass picture was twice as sharp, kept his face, followed his tuck rule and cost 2
+// credits instead of 6 to 8. The old piece-by-piece path stays as the fallback (more than 5 pieces, or the
+// one-pass run fails), and env.TRYON_ENGINE = "steps" switches back to it entirely.
+var AGENT_MAX_PIECES = 5;
+var AGENT_ROLE = { under: "layer worn under the top", top: "top", outer: "jacket or outer layer", bottom: "bottoms", accessory: "accessory", shoes: "shoes" };
+var AGENT_ORD = ["second", "third", "fourth", "fifth", "sixth"];
+var agentTemplateKey = (acct) => "template2/" + acct;
+async function getAgentTemplate(env, acct) {
+  return await env.TRYON_KV.get(agentTemplateKey(acct)) ?? await env.TRYON_KV.get(agentTemplateKey("default"));
+}
+function agentPrompt(steps) {
+  const clean = (t) => String(t || "").replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ").trim();
+  const lines = ["The first image is the man. Put these pieces on him, each copied faithfully from its own photo:"];
+  steps.slice(0, AGENT_MAX_PIECES).forEach((st, i) => {
+    const note = clean(st.prompt);
+    lines.push("- the " + AGENT_ORD[i] + " image is the " + (AGENT_ROLE[st.slot] || "piece") + ": " + clean(st.name).slice(0, 120) + (note ? ". " + note.slice(0, 300) : ""));
+  });
+  if (steps.some((st) => st.slot === "outer")) lines.push("The jacket or outer layer is worn open over the top.");
+  lines.push("Unless a note above says a top is tucked in, the top is worn untucked, its hem hanging outside the trousers. A top that is tucked in always shows a plain leather belt that matches the shoes, except with a drawstring or elastic waist, where the top stays untucked.");
+  lines.push("Each listed piece replaces what he wears in that position; anything not listed stays exactly as in the first image.");
+  lines.push("Some photos show a piece on a person or a mannequin: copy only the piece named, never that person's face, body or other clothes.");
+  lines.push("Copy each piece's exact colour and shade, pattern, texture, collar, buttons, length, cut and leg width from its photo; do not carry over the colour or cut of what he wears now.");
+  lines.push("Keep his face, hair, skin, body, pose and framing exactly as in the first image, on the same plain light background. Full length, head to shoes, standing, nothing cropped. Do not add any other clothing or accessory.");
+  return lines.join("\n");
+}
+async function fashnAgentSubmit(env, images, prompt) {
+  const key = await fashnKey(env);
+  const r = await fetch(fashnBase(env) + "/agent/images/run", {
+    method: "POST",
+    headers: { authorization: "Bearer " + key, "content-type": "application/json" },
+    body: JSON.stringify({ prompt, images, resolution: env.AGENT_RESOLUTION || "2k", generation_mode: env.FASHN_MODE || "balanced", aspect_ratio: "9:16", return_base64: true })
+  });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok || !body.id) {
+    const err = new Error("fashn agent submit HTTP " + r.status + " " + JSON.stringify(body.error ?? "").slice(0, 160));
+    err.transient = r.status === 429 || r.status >= 500;
+    throw err;
+  }
+  return body.id;
+}
+async function fashnAgentStatus(env, id) {
+  const key = await fashnKey(env);
+  const r = await fetch(fashnBase(env) + "/agent/status/" + encodeURIComponent(id), { headers: { authorization: "Bearer " + key } });
+  if (!r.ok) {
+    const err = new Error("fashn agent status HTTP " + r.status);
+    err.transient = true;
+    throw err;
+  }
+  return await r.json();
+}
+async function agentImages(env, job) {
+  const person = await getAgentTemplate(env, job.acct) ?? (await getTemplate(env, job.acct))?.uri ?? null;
+  const garments = [];
+  for (let i = 0; i < job.steps.length; i++) garments.push(await env.TRYON_KV.get(garmKey(job.id, i)));
+  if (!person || garments.some((g) => !g)) throw Object.assign(new Error("inputs expired"), { transient: false });
+  return [person, ...garments];
+}
+async function storeResult(env, job, out) {
+  const m = DATA_URI_RE.exec(out);
+  if (!m) throw new Error("unexpected output format");
+  await env.TRYON_KV.put(imgKey(job.id), b64ToBytes(m[2].replace(/\s/g, "")), {
+    metadata: { ct: "image/" + (m[1] === "jpg" ? "jpeg" : m[1]) }
+  });
+  job.status = "done";
+}
+async function advanceAgent(env, job) {
+  if (!job.predictionId) {
+    job.predictionId = await fashnAgentSubmit(env, await agentImages(env, job), agentPrompt(job.steps));
+    job.attempts++;
+    job.transient = 0;
+    return;
+  }
+  const st = await fashnAgentStatus(env, job.predictionId);
+  job.transient = 0;
+  if (st.status === "completed") {
+    const done = (Array.isArray(st.predictions) ? st.predictions : []).filter((p) => p && p.status === "completed" && Array.isArray(p.results) && p.results[0]);
+    let out = done.length ? done[done.length - 1].results[done[done.length - 1].results.length - 1] : null;
+    if (out) {
+      if (!out.startsWith("data:")) out = await toDataUri(out);
+      await storeResult(env, job, out);
+      return;
+    }
+  }
+  if (st.status === "failed" || st.status === "canceled" || st.status === "completed") {
+    console.log("agent run failed", job.id, JSON.stringify(st.error ?? "").slice(0, 200));
+    job.predictionId = null;
+    if (job.attempts > STEP_RETRIES) {
+      /* the one-pass run will not draw this outfit: fall back to one pass per piece */
+      job.engine = "steps";
+      job.step = 0;
+      job.attempts = 0;
+    }
+  }
+}
 var jobKey = (id) => "job/" + id;
 var garmKey = (id, i) => "garm/" + id + "/" + i;
 var stepImgKey = (id) => "step/" + id;
@@ -1428,8 +1525,9 @@ function publicJob(job, origin) {
   return {
     id: job.id,
     status: job.status,
-    step: Math.min(job.step + (job.status === "done" ? 0 : 1), job.steps.length),
-    steps: job.steps.length,
+    step: job.engine === "agent" ? 1 : Math.min(job.step + (job.status === "done" ? 0 : 1), job.steps.length),
+    steps: job.engine === "agent" ? 1 : job.steps.length,
+    engine: job.engine || "steps",
     slots: job.steps.map((s) => s.slot),
     resultUrl: job.status === "done" ? origin + "/r/" + job.id + ".jpg" : null,
     note: job.note ?? null,
@@ -1472,7 +1570,9 @@ async function handleCreate(req, env, origin) {
       return json({ error: "garment_image", message: e.message, slot: items[i].slot }, 422);
     }
   }
-  const mode = (env.FASHN_MODE || "balanced") + "/" + (env.FASHN_RESOLUTION || "1k");
+  const agentTpl = env.TRYON_ENGINE === "steps" || steps.length > AGENT_MAX_PIECES ? null : await getAgentTemplate(env, acct) ?? template.uri;
+  const engine = agentTpl ? "agent" : "steps";
+  const mode = engine === "agent" ? "agent1/" + (env.FASHN_MODE || "balanced") + "/" + (env.AGENT_RESOLUTION || "2k") + "/" + (await sha256hex(agentTpl)).slice(0, 16) : (env.FASHN_MODE || "balanced") + "/" + (env.FASHN_RESOLUTION || "1k");
   const garmHashes = await Promise.all(garments.map((g) => sha256hex(g)));
   const canonical = JSON.stringify({ acct, t: template.ver, mode, steps, g: garmHashes });
   const id = (await sha256hex(canonical)).slice(0, 32);
@@ -1481,10 +1581,11 @@ async function handleCreate(req, env, origin) {
   const cap = capFor(env);
   const day = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
   const used = Number(await env.TRYON_KV.get(capKey(acct, day))) || 0;
-  if (used + steps.length > cap) {
+  const cost = engine === "agent" ? 1 : steps.length;
+  if (used + cost > cap) {
     return json({ error: "daily_cap", message: "Daily try-on limit reached. It resets at midnight UTC.", cap, used }, 429);
   }
-  await env.TRYON_KV.put(capKey(acct, day), String(used + steps.length), { expirationTtl: 3 * DAY3 });
+  await env.TRYON_KV.put(capKey(acct, day), String(used + cost), { expirationTtl: 3 * DAY3 });
   for (let i = 0; i < garments.length; i++) {
     await env.TRYON_KV.put(garmKey(id, i), garments[i], { expirationTtl: DAY3 });
   }
@@ -1493,6 +1594,7 @@ async function handleCreate(req, env, origin) {
     id,
     acct,
     status: "running",
+    engine,
     steps,
     step: 0,
     predictionId: null,
@@ -1502,10 +1604,14 @@ async function handleCreate(req, env, origin) {
     updatedAt: now
   };
   try {
-    job.predictionId = await fashnSubmit(env, template.uri, garments[0], steps[0].prompt, 42);
+    job.predictionId = engine === "agent" ? await fashnAgentSubmit(env, [agentTpl, ...garments], agentPrompt(steps)) : await fashnSubmit(env, template.uri, garments[0], steps[0].prompt, 42);
     job.attempts = 1;
   } catch (e) {
-    if (!e.transient) {
+    if (!e.transient && engine === "agent") {
+      /* the one-pass run was refused: draw it piece by piece instead */
+      job.engine = "steps";
+      console.log("agent submit refused, using steps", id, e.message);
+    } else if (!e.transient) {
       job.status = "failed";
       job.note = "The try-on service rejected the request.";
       console.log("submit failed", id, e.message);
@@ -1531,7 +1637,9 @@ async function advance(env, job) {
     return await env.TRYON_KV.get(stepImgKey(job.id));
   };
   try {
-    if (!job.predictionId) {
+    if (job.engine === "agent") {
+      await advanceAgent(env, job);
+    } else if (!job.predictionId) {
       const person = await personFor(job.step);
       const garment = await env.TRYON_KV.get(garmKey(job.id, job.step));
       if (!person || !garment) throw Object.assign(new Error("inputs expired"), { transient: false });
@@ -1627,11 +1735,12 @@ async function handleAdminFashnKey(req, env) {
 }
 async function handleResult(env, id) {
   if (!/^[0-9a-f]{32}$/.test(id)) return new Response("not found", { status: 404, headers: CORS });
-  const buf = await env.TRYON_KV.get(imgKey(id), "arrayBuffer");
+  const got = await env.TRYON_KV.getWithMetadata(imgKey(id), "arrayBuffer");
+  const buf = got && got.value;
   if (!buf) return new Response("not found", { status: 404, headers: CORS });
   return new Response(buf, {
     headers: {
-      "content-type": "image/jpeg",
+      "content-type": got.metadata && /^image\/(jpeg|png|webp)$/.test(got.metadata.ct || "") ? got.metadata.ct : "image/jpeg",
       "cache-control": "public, max-age=31536000, immutable",
       ...CORS
     }
@@ -1647,7 +1756,7 @@ async function handler(req, env) {
       return json({
         ok: true,
         service: "wardrobe-tryon",
-        engine: "fashn/tryon-max",
+        engine: env.TRYON_ENGINE === "steps" ? "fashn/tryon-max" : "fashn/agent-images",
         configured: !!await fashnKey(env),
         ask: { configured: !!env.AI || !!openaiKey(env), provider: openaiKey(env) ? "openai" : "workers-ai", model: openaiKey(env) ? (OPENAI_OK_MODEL || openaiModels(env)[0]) : (env.ASK_MODEL || DEFAULT_MODEL) },
         identify: { configured: !!env.AI, model: env.IDENTIFY_MODEL || IDENTIFY_MODEL }

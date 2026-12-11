@@ -9,6 +9,15 @@ script, fetched read-only through the Cloudflare API.
   OpenAI key (starts `sk-`) is saved as a secret; otherwise Workers AI as before. `GET /ask/ping` reports
   whether the key works and which model answered (no key values, 30 a day). Backup of the previous script
   (etag `939ddd1c…9089`) was taken before deploying; it is the previous version of this file in git.
+- Deployed 2026-12-11 20:15 UTC (David, asked whether to change this worker for a better try-on: "YESSSSS"):
+  `/tryon` draws the whole outfit in one pass with FASHN Agent Images (`fashnAgentSubmit`, `advanceAgent`,
+  `agentPrompt`): his avatar and up to 5 pieces together, 2k, about 40 seconds, 2 credits. The piece-by-piece
+  Try-On Max path is kept as the fallback (more than 5 pieces, or the one-pass run fails three times), and a
+  plain-text var `TRYON_ENGINE=steps` switches back to it. The one-pass avatar is a new KV value,
+  `template2/default` in `TRYON_KV` (his cream high-res avatar); `template/default` (the old grey one) is
+  untouched and still used by the fallback. `/r/<id>.jpg` now serves the stored type (one-pass results are PNG).
+  Code-only deploy; bindings checked after. New etag `36b02e85…e496`; backup of the previous script (etag
+  `974441e6…84be`) taken first, identical to the previous version of this file in git.
 - Deployed 2026-11-28 18:52 UTC (David, asked how Ask could suggest from his wardrobe: "Change the worker"): `/ask`
   with `"mode": "closet"` builds one outfit from his closet only (`askCloset`, `SCHEMA_CLOSET`); nothing from The
   Edit is offered. Without `mode` Ask is unchanged. Deployed with `PUT .../workers/scripts/wardrobe-tryon/content`,
